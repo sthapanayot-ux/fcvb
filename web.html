@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <title>AGV Control Dashboard</title>
+    <script src="https://static.robotwebtools.org/roslibjs/current/roslib.min.js"></script>
+    <script src="https://static.robotwebtools.org/ros2djs/current/ros2d.min.js"></script>
+    <script src="https://static.robotwebtools.org/EaselJS/current/easeljs.min.js"></script>
+
+    <style>
+        /* ตกแต่งหน้าจอ */
+        body { font-family: sans-serif; background: #222; color: #fff; margin: 0; display: flex; }
+        #menu { width: 300px; padding: 20px; background: #333; height: 100vh; }
+        #map-area { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+        .btn { width: 100%; padding: 15px; margin: 5px 0; border: none; cursor: pointer; font-weight: bold; }
+        .btn-blue { background: #007bff; color: white; }
+        .btn-orange { background: #ff8c00; color: white; }
+        #battery-level { font-size: 2em; color: #2ecc71; }
+    </style>
+</head>
+<body>
+
+<div id="menu">
+    <h2>AGV Control</h2>
+    <hr>
+    <div>
+        <strong>Battery Status:</strong>
+        <div id="battery-level">--%</div>
+    </div>
+    <hr>
+    <button class="btn btn-blue" onclick="setMode('manual')">Manual Drive</button>
+    <button class="btn btn-orange" onclick="setMode('auto-dock')">Auto-Docking</button>
+    <p>Status: <span id="status">Disconnected</span></p>
+</div>
+
+<div id="map-area">
+    <h3>LiDAR Live Map</h3>
+    <div id="map"></div> </div>
+
+<script>
+    // --- ตั้งค่าการเชื่อมต่อ ---
+    // เปลี่ยน IP เป็นเลข IP ของ Raspberry Pi ของคุณ
+    const ros = new ROSLIB.Ros({ url: 'ws://192.168.1.XXX:9090' });
+
+    ros.on('connection', () => { document.getElementById('status').innerText = 'Connected'; });
+    ros.on('error', () => { document.getElementById('status').innerText = 'Error'; });
+
+    // --- 1. แสดงแผนที่สด (LiDAR Map) ---
+    const viewer = new ROS2D.Viewer({
+        divID: 'map',
+        width: 600,
+        height: 600
+    });
+
+    const gridClient = new ROS2D.OccupancyGridClient({
+        ros: ros,
+        rootObject: viewer.scene,
+        topic: '/map', // ชื่อ Topic แผนที่จาก SLAM
+        continuous: true
+    });
+
+    // --- 2. แสดงแบตเตอรี่ ---
+    const batterySub = new ROSLIB.Topic({
+        ros: ros,
+        name: '/battery_pct', // ชื่อ Topic ที่ ESP32 ส่งมา
+        messageType: 'std_msgs/Int32'
+    });
+
+    batterySub.subscribe((msg) => {
+        document.getElementById('battery-level').innerText = msg.data + '%';
+    });
+
+    // --- 3. ส่งคำสั่งปุ่มกด ---
+    function setMode(modeName) {
+        const modeTopic = new ROSLIB.Topic({
+            ros: ros,
+            name: '/cmd_mode',
+            messageType: 'std_msgs/String'
+        });
+        const msg = new ROSLIB.Message({ data: modeName });
+        modeTopic.publish(msg);
+    }
+</script>
+
+</body>
+</html>
